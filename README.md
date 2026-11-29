@@ -1030,13 +1030,13 @@ The objective is not to reward the largest application or the most complicated f
 
 The objective is to develop students who can design, implement, evaluate, and understand useful AI systems.
 
-## AI Financial Assistant: Setup
+## AI Financial Assistant
 
-Personal budget assistant (level C) built on Node.js and the OpenAI API. It uses synthetic data only and gives educational budgeting information, not financial advice.
+A personal budget assistant (level C) built on Node.js and the OpenAI API. The LLM chooses which tool to call, the application executes it on a small synthetic dataset, and the model answers using the tool result. All numbers come from code, not from the model. The assistant gives educational budgeting information only, not investment, credit or professional financial advice.
 
 ### Requirements
 - Node.js 22 or newer
-- An OpenAI API key (only needed for the LLM parts)
+- An OpenAI API key and a model that supports tool calling (only needed for the LLM parts)
 
 ### Installation
 1. Clone the repository and install dependencies:
@@ -1054,21 +1054,73 @@ MODEL_NAME=your_model_name
 
 The `.env` file is listed in `.gitignore` and must never be committed.
 
-### Checking the LLM connection
+### Usage
+
+Ask the agent a question (requires the API key):
 
 ```
-node test-llm.mjs
+npm run ask -- "Which expense category was the largest in November 2026?"
 ```
 
-The script sends a first request through `src/model-client.mjs` and prints the model's reply.
+The LLM chooses a tool, the code executes it, the result goes back to the model, and the model writes the answer. The execution log printed after the answer shows tool names and statuses only.
 
-### Demo of the finance functions
+Other commands:
 
 ```
-npm run demo
+npm run demo          # finance functions on the sample data, no API key needed
+npm test              # project tests and starter utility tests, no API key needed
+node test-llm.mjs     # checks the connection to the model
+node test-tools.mjs   # shows which tool the model selects and its raw result
 ```
 
-Runs the finance functions on the sample data in `data/transactions.json` and prints their results. No API key is needed.
+### Example requests
+- "Which expense category was the largest in November 2026?" calls `analyze_expenses`.
+- "Compare my November spending with a 180000 KZT monthly limit" calls `calculate_budget`.
+- "I want to save 600000 KZT in 6 months and already have 120000 KZT. How much should I save monthly?" calls `plan_savings`.
+- "I want to save money for a laptop" calls no tool: the model asks for the missing target amount, current savings and number of months.
+
+### Tools
+
+| Tool | Purpose |
+|---|---|
+| `analyze_expenses` | Expenses by category for an optional date range, with the largest category |
+| `calculate_budget` | Income, expenses and balance for a month, with an optional spending limit |
+| `plan_savings` | Monthly saving needed to reach a goal (no interest) |
+
+All amounts are in KZT. The tools are defined with strict JSON Schemas in `src/tools.mjs`.
+
+### Architecture
+
+```
+User -> ask.mjs -> runAgent (src/agent.mjs) -> LLM (src/model-client.mjs)
+                        ^                              |
+                        |                       tool call + arguments
+                        |                              v
+                        +---- executeTool (src/tools.mjs): validates name and arguments
+                                      |
+                       analyzeExpenses / calculateBudget / planSavings (src/finance.mjs)
+                                      |
+                       validateOutput (src/output-validation.mjs)
+                                      |
+                       result returned to the LLM -> final answer
+```
+
+The agent loop is bounded by a maximum number of model steps and tool calls. Unknown tool names, malformed or unexpected arguments and invalid values are rejected by the dispatcher and reported to the model as errors instead of crashing the program.
+
+### Project structure
+
+```
+src/model-client.mjs        OpenAI client: sends messages and tools, parses tool calls
+src/finance.mjs             finance functions and input validation
+src/output-validation.mjs   checks that tool results are consistent
+src/tools.mjs               tool definitions and the validated dispatcher
+src/agent.mjs               agent loop with step and tool-call limits
+data/transactions.json      synthetic transactions (October and November 2026)
+tests/                      project tests (node:test)
+demo.mjs, ask.mjs           command-line entry points
+test-llm.mjs, test-tools.mjs  manual checks that call the real API
+reports/                    proposal and weekly reports
+```
 
 ### Tests
 
@@ -1076,9 +1128,19 @@ Runs the finance functions on the sample data in `data/transactions.json` and pr
 npm test
 ```
 
-Runs the project tests (`tests/finance.test.mjs`, `tests/output-validation.test.mjs`) together with the starter utility tests.
+As of Week 13 there are 55 tests: 45 project tests (finance functions, output validation, tool dispatcher, response parsing, agent loop with a mocked LLM client) and 10 starter utility tests supplied by the instructor. The project tests do not call the API.
 
 ### Current status
 - Done: LLM client and first model request (Week 11).
-- Done: finance functions `getTransactions`, `analyzeExpenses`, `calculateBudget`, `planSavings` with input and output validation and tests (Week 12).
-- Planned: tool selection by the LLM (Week 13), agent workflow and error handling (Week 14).
+- Done: finance functions with input and output validation and tests (Week 12).
+- Done: three LLM-callable tools with JSON Schema, a validated dispatcher, and an agent loop with step and tool-call limits (Week 13).
+- Planned: complete workflow, tool error handling and logs (Week 14); reliability and more tests (Week 15); evaluation and documentation (Week 16).
+
+### Changes from the proposal
+The implementation differs from the original proposal (Node.js instead of Python, JSON instead of CSV, command line instead of Streamlit, `node:test` instead of pytest). See the Revisions section of `reports/proposal.md`.
+
+### Limitations
+The data is synthetic, there is no connection to real bank accounts, savings plans ignore interest, and answers are educational only.
+
+### AI assistance disclosure
+ChatGPT and Claude (Anthropic) were used for planning, drafting code and review. I ran and tested all code and can explain it.
