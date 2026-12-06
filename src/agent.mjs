@@ -10,14 +10,78 @@ Rules:
 - Answer briefly in the language of the user. Mention amounts in KZT.
 - You give educational budgeting information only, not investment, credit or professional financial advice.`;
 
+const CONNECTION_CODES = ["ECONNRESET", "ETIMEDOUT", "ENOTFOUND", "ECONNREFUSED", "EAI_AGAIN"];
+
+function isConnectionError(error) {
+  return (
+    CONNECTION_CODES.includes(error?.code) ||
+    error?.name === "APIConnectionError" ||
+    error?.name === "APIConnectionTimeoutError"
+  );
+}
+
+// Временная ошибка: имеет смысл повторить запрос
+export function isTransientError(error) {
+  const status = error?.status;
+  if (status === 429 || (typeof status === "number" && status >= 500 && status < 600)) {
+    return true;
+  }
+  return isConnectionError(error);
+}
+
+// Краткое безопасное описание ошибки: без текста исходного сообщения,
+// чтобы в лог и ответ не попали ключи или данные запроса
+export function describeLlmError(error) {
+  const status = error?.status;
+  if (typeof error?.message === "string" && /is missing/.test(error.message)) {
+    return { kind: "configuration" };
+  }
+  if (status === 401 || status === 403) return { kind: "authentication", status };
+  if (status === 429) return { kind: "rate_limit", status };
+  if (typeof status === "number" && status >= 500) return { kind: "server_error", status };
+  if (isConnectionError(error)) return { kind: "connection" };
+  return { kind: "unknown", ...(typeof status === "number" ? { status } : {}) };
+}
+
+const USER_MESSAGES = {
+  configuration: "The assistant is not configured. Check OPENAI_API_KEY and MODEL_NAME in the .env file.",
+  authentication: "The API key was rejected by the provider. Check OPENAI_API_KEY.",
+  rate_limit: "The language model is busy right now. Please try again in a moment.",
+  server_error: "The language model is temporarily unavailable. Please try again in a moment.",
+  connection: "Could not reach the language model. Check your internet connection and try again.",
+  unknown: "The request to the language model failed. Please try again.",
+};
+
+const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Вызывает модель; временные ошибки повторяет с растущей паузой
+async function callModel(complete, input, { maxRetries, retryDelayMs, sleep }) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await complete(input, toolDefinitions);
+    } catch (error) {
+      if (!isTransientError(error) || attempt >= maxRetries) throw error;
+      await sleep(retryDelayMs * 2 ** attempt);
+    }
+  }
+}
+
 // Запускает агента: модель выбирает инструменты, код их выполняет,
 // результаты возвращаются модели, пока она не даст итоговый ответ.
 // Цикл ограничен: не более maxSteps обращений к модели и maxToolCalls вызовов инструментов.
+// Сбой API не бросает исключение: возвращается результат с completed: false и полем error.
 export async function runAgent(message, options = {}) {
   if (typeof message !== "string" || message.trim() === "") {
     throw new Error("message must be a non-empty string");
   }
-  const { complete = defaultComplete, maxSteps = 5, maxToolCalls = 6 } = options;
+  const {
+    complete = defaultComplete,
+    maxSteps = 5,
+    maxToolCalls = 6,
+    maxRetries = 2,
+    retryDelayMs = 500,
+    sleep = defaultSleep,
+  } = options;
   const transactions = options.transactions ?? (await loadTransactions());
 
   const input = [
@@ -27,7 +91,19 @@ export async function runAgent(message, options = {}) {
   const toolLog = []; // только имя и статус, без аргументов
 
   for (let step = 1; step <= maxSteps; step++) {
-    const response = await complete(input, toolDefinitions);
+    let response;
+    try {
+      response = await callModel(complete, input, { maxRetries, retryDelayMs, sleep });
+    } catch (error) {
+      const info = describeLlmError(error);
+      return {
+        answer: USER_MESSAGES[info.kind],
+        toolCalls: toolLog,
+        steps: step,
+        completed: false,
+        error: info,
+      };
+    }
 
     if (response.toolCalls.length === 0) {
       return { answer: response.text, toolCalls: toolLog, steps: step, completed: true };
