@@ -1128,7 +1128,8 @@ reports/                    proposal and weekly reports
 npm test
 ```
 
-As of Week 13 there are 55 tests: 45 project tests (finance functions, output validation, tool dispatcher, response parsing, agent loop with a mocked LLM client) and 10 starter utility tests supplied by the instructor. The project tests do not call the API.
+- Done: handling of LLM API failures (retries for transient errors, safe error results) and complete tool-calling workflow (Week 14).
+- Planned: reliability checks and more tests (Week 15); evaluation and documentation (Week 16).
 
 ### Current status
 - Done: LLM client and first model request (Week 11).
