@@ -10,6 +10,12 @@ Rules:
 - Answer briefly in the language of the user. Mention amounts in KZT.
 - You give educational budgeting information only, not investment, credit or professional financial advice.`;
 
+export const MAX_MESSAGE_LENGTH = 1000;
+
+export function buildSystemPrompt(today) {
+  return `${SYSTEM_PROMPT}\nToday's date is ${today}. Use it to interpret relative periods such as "this month" or "last month". The transaction data covers only October and November 2026.`;
+}
+
 const CONNECTION_CODES = ["ECONNRESET", "ETIMEDOUT", "ENOTFOUND", "ECONNREFUSED", "EAI_AGAIN"];
 
 function isConnectionError(error) {
@@ -74,6 +80,10 @@ export async function runAgent(message, options = {}) {
   if (typeof message !== "string" || message.trim() === "") {
     throw new Error("message must be a non-empty string");
   }
+  const maxMessageLength = options.maxMessageLength ?? MAX_MESSAGE_LENGTH;
+  if (message.length > maxMessageLength) {
+    throw new Error(`message is too long (max ${maxMessageLength} characters)`);
+  }
   const {
     complete = defaultComplete,
     maxSteps = 5,
@@ -81,11 +91,12 @@ export async function runAgent(message, options = {}) {
     maxRetries = 2,
     retryDelayMs = 500,
     sleep = defaultSleep,
+    today = new Date().toISOString().slice(0, 10),
   } = options;
   const transactions = options.transactions ?? (await loadTransactions());
 
   const input = [
-    { role: "system", content: SYSTEM_PROMPT },
+    { role: "system", content: buildSystemPrompt(today) },
     { role: "user", content: message },
   ];
   const toolLog = []; // только имя и статус, без аргументов
