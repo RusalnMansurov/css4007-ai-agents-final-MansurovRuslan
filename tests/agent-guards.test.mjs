@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { validateTransactions } from "../src/finance.mjs";
-import { runAgent, MAX_MESSAGE_LENGTH } from "../src/agent.mjs";
+import { runAgent, MAX_MESSAGE_LENGTH, SYSTEM_PROMPT } from "../src/agent.mjs";
 
 const DATA = validateTransactions([
   { date: "2026-11-01", description: "Salary", category: "salary", type: "income", amount: 450000 },
@@ -46,4 +46,11 @@ test("message at the limit is accepted and the limit can be changed", async () =
     () => runAgent("hello", { complete, transactions: DATA, maxMessageLength: 3 }),
     /too long/
   );
+});
+
+test("system prompt requires answering in the language of the user", async () => {
+  assert.match(SYSTEM_PROMPT, /same language as the user's latest message/);
+  const { complete, seen } = scripted();
+  await runAgent("Hi", { complete, transactions: DATA, today: "2026-12-20" });
+  assert.match(seen[0][0].content, /same language as the user's latest message/);
 });

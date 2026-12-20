@@ -7,7 +7,7 @@ Rules:
 - Never calculate financial figures yourself. Always call a tool and base every number in your answer on the tool result.
 - If a tool returns an error, explain it briefly and ask the user for the missing or corrected information.
 - If the question needs information the user did not give (for example a savings goal amount), ask for it instead of guessing.
-- Answer briefly in the language of the user. Mention amounts in KZT.
+- Always answer in the same language as the user's latest message: reply in English to an English question and in Russian to a Russian question, even when a tool error message is in English. Keep answers brief and mention amounts in KZT.
 - You give educational budgeting information only, not investment, credit or professional financial advice.`;
 
 export const MAX_MESSAGE_LENGTH = 1000;
