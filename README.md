@@ -1148,6 +1148,7 @@ tests/                      project tests (node:test)
 ask.mjs, demo.mjs           command-line entry points
 test-llm.mjs, test-tools.mjs, scenarios.mjs   manual checks that call the real API
 docs/scenario-traces.md     recorded traces of the unseen-style scenarios
+docs/final-test-results.md  recorded results of the final run
 reports/                    proposal and weekly reports
 .env.example                template of the required environment variables
 package.json                dependencies and scripts
@@ -1156,6 +1157,8 @@ package.json                dependencies and scripts
 The folders `scripts/`, `examples/`, `diagnostic/`, `templates/` and `.github/` and the level documents come from the instructor's repository.
 
 ### Tests
+
+The recorded final run is in `docs/final-test-results.md`.
 
 ```
 npm test
@@ -1180,7 +1183,8 @@ As of Week 16 there are 67 tests, all passing: 57 project tests and 10 starter u
 - Done: handling of LLM API failures (retries for transient errors, safe error results) and complete tool-calling workflow (Week 14).
 - Done: current date in the system prompt, message length limit and recorded traces of unseen scenarios (Week 15).
 - Done: evaluation, language rule fix and re-verification with recorded traces (Week 16).
-- Planned: final report, final submission and defense (Week 17).
+- Done: final verification and final report (Week 17).
+- Planned: defense.
 
 ### Changes from the proposal
 The implementation differs from the original proposal (Node.js instead of Python, JSON instead of CSV, command line instead of Streamlit, `node:test` instead of pytest). See the Revisions section of `reports/proposal.md`.
